@@ -227,6 +227,79 @@ app.get('/api/chats/:id/members', auth, (req, res) => {
   res.json({ members: rows });
 });
 
+app.get('/api/chats/:id/search', auth, (req, res) => {
+  const chatId = +req.params.id;
+  if (!db.members.get(chatId, req.user.id)) return res.status(403).json({ error: 'not a member' });
+  const q = (req.query.q || '').toString().trim();
+  const rows = db.messages.searchInChat(chatId, q);
+  const result = rows.map(m => {
+    const sender = m.sender_id ? db.users.byId(m.sender_id) : null;
+    return {
+      ...m,
+      sender_name: sender ? sender.display_name : (m.type === 'ai' ? 'Orbit AI' : null),
+      sender_avatar: sender ? sender.avatar : (m.type === 'ai' ? '🤖' : null),
+      sender_username: sender ? sender.username : null,
+      reactions: db.reactions.forMessage(m.id),
+    };
+  });
+  res.json({ messages: result });
+});
+
+app.get('/api/chats/:id/media', auth, (req, res) => {
+  const chatId = +req.params.id;
+  if (!db.members.get(chatId, req.user.id)) return res.status(403).json({ error: 'not a member' });
+  const rows = db.messages.mediaInChat(chatId);
+  const result = rows.map(m => {
+    const sender = m.sender_id ? db.users.byId(m.sender_id) : null;
+    return {
+      ...m,
+      sender_name: sender ? sender.display_name : (m.type === 'ai' ? 'Orbit AI' : null),
+      sender_avatar: sender ? sender.avatar : (m.type === 'ai' ? '🤖' : null),
+      sender_username: sender ? sender.username : null,
+      reactions: db.reactions.forMessage(m.id),
+    };
+  });
+  res.json({ messages: result });
+});
+
+app.post('/api/chats/:id/favorite', auth, (req, res) => {
+  const { message_id } = req.body || {};
+  const orig = db.messages.byId(+message_id);
+  if (!orig) return res.status(404).json({ error: 'not found' });
+  const favChat = ensureFavoritesChat(req.user.id);
+  const now = Date.now();
+  const newMsg = db.messages.create({
+    chat_id: favChat.id,
+    sender_id: req.user.id,
+    reply_to: null,
+    type: orig.type || 'text',
+    content: orig.content || '',
+    attachment: orig.attachment || null,
+    created_at: now,
+  });
+  const sender = db.users.byId(req.user.id);
+  broadcastToChat(favChat.id, {
+    type: 'message',
+    message: {
+      ...newMsg,
+      sender_name: sender.display_name,
+      sender_avatar: sender.avatar,
+      sender_username: sender.username,
+      reactions: []
+    }
+  });
+  res.json({ ok: true, message_id: newMsg.id });
+});
+
+app.delete('/api/chats/:id/messages/:msgId', auth, (req, res) => {
+  const msgId = +req.params.msgId;
+  const msg = db.messages.byId(msgId);
+  if (!msg || msg.sender_id !== req.user.id) return res.status(403).json({ error: 'not allowed' });
+  db.messages.update(msgId, { deleted: 1, content: '' });
+  broadcastToChat(msg.chat_id, { type: 'delete', message_id: msgId });
+  res.json({ ok: true });
+});
+
 // ---------- UPLOAD ----------
 app.post('/api/upload', auth, upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'no file' });
@@ -312,18 +385,23 @@ wss.on('connection', (ws, req) => {
           const s = x.sender_id ? db.users.byId(x.sender_id) : null;
           return { ...x, sender_name: s ? s.display_name : 'AI' };
         });
-        const reply = ai.handle(content || '', { messages: recent });
-        setTimeout(() => {
-          const t = Date.now();
-          const r = db.messages.create({
-            chat_id, sender_id: null, reply_to: null,
-            type: 'ai', content: reply, attachment: null, created_at: t,
-          });
-          broadcastToChat(chat_id, {
-            type: 'message',
-            message: { ...r, sender_name: 'Orbit AI', sender_avatar: '🤖', reactions: [] },
-          });
-        }, 500 + Math.random() * 600);
+        broadcastToChat(chat_id, { type: 'typing', chat_id, user_id: 0, name: 'Orbit AI', typing: true });
+        Promise.resolve(ai.handle(content || '', { messages: recent })).then(reply => {
+          setTimeout(() => {
+            broadcastToChat(chat_id, { type: 'typing', chat_id, user_id: 0, name: 'Orbit AI', typing: false });
+            const t = Date.now();
+            const r = db.messages.create({
+              chat_id, sender_id: null, reply_to: null,
+              type: 'ai', content: reply, attachment: null, created_at: t,
+            });
+            broadcastToChat(chat_id, {
+              type: 'message',
+              message: { ...r, sender_name: 'Orbit AI', sender_avatar: '🤖', reactions: [] },
+            });
+          }, 500 + Math.random() * 400);
+        }).catch(err => {
+          console.error('AI handle error:', err);
+        });
       }
     }
 
@@ -363,6 +441,6 @@ wss.on('connection', (ws, req) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`\n🛰  Orbit messenger running at http://localhost:${PORT}\n`);
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`\n🛰  Orbit messenger running at http://0.0.0.0:${PORT}\n`);
 });

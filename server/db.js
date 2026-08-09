@@ -69,6 +69,10 @@ const chats = {
     return data.chats.find(c => c.type === 'ai' &&
       data.chat_members.some(m => m.chat_id === c.id && m.user_id === userId)) || null;
   },
+  findFavoritesOf: (userId) => {
+    return data.chats.find(c => c.type === 'favorites' &&
+      data.chat_members.some(m => m.chat_id === c.id && m.user_id === userId)) || null;
+  },
   forUser: (userId) => {
     const memberRows = data.chat_members.filter(m => m.user_id === userId);
     return memberRows.map(m => {
@@ -125,6 +129,13 @@ const messages = {
   recent: (chat_id, n) => {
     const list = data.messages.filter(m => m.chat_id === chat_id);
     return list.slice(-n);
+  },
+  searchInChat: (chat_id, query) => {
+    const s = (query || '').toLowerCase();
+    return data.messages.filter(m => m.chat_id === chat_id && !m.deleted && (m.content || '').toLowerCase().includes(s)).slice(-50);
+  },
+  mediaInChat: (chat_id) => {
+    return data.messages.filter(m => m.chat_id === chat_id && !m.deleted && m.attachment).slice(-50);
   },
 };
 
