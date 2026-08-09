@@ -73,6 +73,10 @@ const chats = {
     return data.chats.find(c => c.type === 'favorites' &&
       data.chat_members.some(m => m.chat_id === c.id && m.user_id === userId)) || null;
   },
+  update: (id, patch) => {
+    const c = chats.byId(id); if (!c) return null;
+    Object.assign(c, patch); save(); return c;
+  },
   forUser: (userId) => {
     const memberRows = data.chat_members.filter(m => m.user_id === userId);
     return memberRows.map(m => {

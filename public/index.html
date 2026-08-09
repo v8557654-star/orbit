@@ -9,13 +9,16 @@
 </head>
 <body class="theme-telegram-dark">
 
+  <!-- ==================== ХОЛСТ ДЛЯ ЧАСТИЦ (КОНФЕТТИ И ЭФФЕКТЫ РЕАКЦИЙ) ==================== -->
+  <canvas id="fx-canvas" class="fx-canvas"></canvas>
+
   <!-- ==================== АВТОРИЗАЦИЯ (LOGIN / REGISTER) ==================== -->
   <div id="auth-overlay" class="auth-overlay">
     <div class="auth-card">
       <div class="auth-logo">
         <span class="logo-icon">🛰️</span>
         <h1>Orbit Messenger</h1>
-        <p class="auth-subtitle">Мессенджер в стиле Telegram со встроенным AI</p>
+        <p class="auth-subtitle">Ультрасовременный мессенджер с AI и голосовым визуализатором</p>
       </div>
 
       <div class="auth-tabs">
@@ -66,6 +69,7 @@
           <div class="avatar-wrapper">
             <span id="user-avatar" class="user-avatar">🦊</span>
             <span class="status-dot online"></span>
+            <div id="user-avatar-aura" class="avatar-aura"></div>
           </div>
           <div class="user-info">
             <div id="user-display-name" class="user-display-name">Загрузка...</div>
@@ -74,10 +78,13 @@
         </div>
 
         <div class="sidebar-header-actions">
+          <button id="sound-toggle-btn" class="btn-icon" onclick="toggleUiSound()" title="Звуковые эффекты (вкл/выкл)">
+            <span>🔊</span>
+          </button>
           <button class="btn-icon" onclick="toggleTheme()" title="Сменить тему оформления">
             <span id="theme-icon">🌙</span>
           </button>
-          <button class="btn-icon" onclick="openEditProfileModal()" title="Настройки профиля">
+          <button class="btn-icon" onclick="openEditProfileModal()" title="Настройки профиля и рамки">
             <span>⚙️</span>
           </button>
           <button class="btn-icon" onclick="logout()" title="Выйти из аккаунта">
@@ -126,28 +133,28 @@
       <!-- Пустое состояние (когда чат не выбран) -->
       <div id="empty-chat-state" class="empty-chat-state">
         <div class="empty-illustration">🛰️</div>
-        <h2>Добро пожаловать в Orbit</h2>
-        <p>Выберите чат слева, найдите собеседника или начните общение с интеллектуальным ассистентом <strong>Orbit AI</strong>.</p>
+        <h2>Добро пожаловать в Orbit 2.0</h2>
+        <p>Ультрасовременный мессенджер с анимированными обоями, визуализатором частот речи, эффектами частиц и AI-пилотом.</p>
         <div class="empty-tips">
           <button class="tip-card" onclick="jumpToAiChat()">
             <span class="tip-icon">🤖</span>
             <div class="tip-text">
               <strong>Orbit AI</strong>
-              <span>Генерация идей, переводы, краткий пересказ чатов</span>
+              <span>Генерация кода, перевод, резюме переписки и идеи</span>
             </div>
           </button>
           <button class="tip-card" onclick="openNewChatModal()">
             <span class="tip-icon">👥</span>
             <div class="tip-text">
               <strong>Создать группу</strong>
-              <span>Общение с друзьями или командой</span>
+              <span>Общение с друзьями, командой или каналом</span>
             </div>
           </button>
           <button class="tip-card" onclick="jumpToFavoritesChat()">
             <span class="tip-icon">⭐</span>
             <div class="tip-text">
               <strong>Избранное</strong>
-              <span>Личное хранилище файлов, заметок и идей</span>
+              <span>Сохраняйте сообщения, файлы, ссылки и заметки</span>
             </div>
           </button>
         </div>
@@ -156,6 +163,9 @@
       <!-- Активный чат -->
       <div id="active-chat-view" class="active-chat-view" style="display: none;">
         
+        <!-- Анимированный фон чата / Обои -->
+        <div id="chat-wallpaper-bg" class="chat-wallpaper-bg wallpaper-aurora"></div>
+
         <!-- Шапка чата -->
         <header class="chat-header">
           <button class="btn-icon mobile-back-btn" onclick="backToSidebar(event)" title="Назад к списку чатов" style="display: none;">
@@ -170,13 +180,16 @@
           </div>
 
           <div class="chat-header-actions">
+            <button class="btn-icon" onclick="openWallpaperModal()" title="Сменить обои чата">
+              <span>🎨</span>
+            </button>
             <button class="btn-icon" onclick="toggleChatSearch()" title="Поиск по истории сообщений">
               <span>🔍</span>
             </button>
             <button id="btn-mute-chat" class="btn-icon" onclick="toggleChatMuted()" title="Уведомления">
               <span>🔔</span>
             </button>
-            <button id="btn-pin-chat" class="btn-icon" onclick="toggleChatPinned()" title="Закрепить чат">
+            <button id="btn-pin-chat" class="btn-icon" onclick="toggleChatPinned()" title="Закрепить чат в списке">
               <span>📌</span>
             </button>
             <button class="btn-icon" onclick="toggleInfoDrawer()" title="Информация о чате">
@@ -185,9 +198,19 @@
           </div>
         </header>
 
+        <!-- Баннер закреплённого сообщения (PINNED MESSAGE BANNER) -->
+        <div id="pinned-message-banner" class="pinned-message-banner" style="display: none;">
+          <span class="pinned-icon">📌</span>
+          <div class="pinned-content" onclick="scrollToPinnedMessage()">
+            <div id="pinned-msg-title" class="pinned-title">Закреплённое сообщение</div>
+            <div id="pinned-msg-preview" class="pinned-preview">...</div>
+          </div>
+          <button class="btn-clear" onclick="unpinCurrentMessage()" title="Открепить сообщение">✕</button>
+        </div>
+
         <!-- Поиск по истории чата (раскрывается) -->
         <div id="chat-search-bar" class="chat-search-bar" style="display: none;">
-          <input type="text" id="chat-search-input" placeholder="Поиск в этом чате..." oninput="searchInCurrentChat(this.value)" />
+          <input type="text" id="chat-search-input" placeholder="Поиск слов в сообщениях этого чата..." oninput="searchInCurrentChat(this.value)" />
           <span id="chat-search-count" class="chat-search-count"></span>
           <button class="btn-clear" onclick="closeChatSearch()">✕</button>
         </div>
@@ -218,10 +241,10 @@
         <!-- Подсказки команд для AI-чата -->
         <div id="ai-commands-popup" class="ai-commands-popup" style="display: none;">
           <div class="ai-cmd-item" onclick="insertAiCommand('/help')">
-            <strong>/help</strong> — список всех команд
+            <strong>/help</strong> — справочник всех команд и возможностей
           </div>
           <div class="ai-cmd-item" onclick="insertAiCommand('/summary')">
-            <strong>/summary</strong> — краткое резюме переписки чата
+            <strong>/summary</strong> — аналитическое резюме переписки
           </div>
           <div class="ai-cmd-item" onclick="insertAiCommand('/translate en ')">
             <strong>/translate &lt;en/ru/es&gt;</strong> — умный перевод
@@ -233,24 +256,38 @@
             <strong>/code &lt;задача&gt;</strong> — генерация чистого кода
           </div>
           <div class="ai-cmd-item" onclick="insertAiCommand('/quiz ')">
-            <strong>/quiz &lt;тема&gt;</strong> — вопрос-викторина
+            <strong>/quiz &lt;тема&gt;</strong> — интерактивная викторина
           </div>
           <div class="ai-cmd-item" onclick="insertAiCommand('/brainstorm ')">
             <strong>/brainstorm &lt;тема&gt;</strong> — мозговой штурм 360°
           </div>
         </div>
 
-        <!-- Панель записи голоса (когда активна запись) -->
+        <!-- Панель записи голоса с ЖИВЫМ CANVAS ВИЗУАЛИЗАТОРОМ ВОЛНЫ -->
         <div id="voice-recording-bar" class="voice-recording-bar" style="display: none;">
           <div class="voice-rec-indicator">
             <span class="red-dot"></span>
             <span id="voice-rec-timer">00:00</span>
           </div>
-          <div class="voice-wave-anim">
-            <span></span><span></span><span></span><span></span><span></span><span></span>
+          <!-- Реальный визуализатор волны с микрофона -->
+          <div class="voice-wave-container">
+            <canvas id="voice-wave-canvas" width="180" height="32"></canvas>
           </div>
-          <button class="btn-cancel-rec" onclick="cancelVoiceRecord()">Отменить</button>
+          <button class="btn-cancel-rec" onclick="cancelVoiceRecord()">Отмена</button>
           <button class="btn-send-rec" onclick="stopAndSendVoiceRecord()">➤ Отправить голос</button>
+        </div>
+
+        <!-- Умная панель быстрых подсказок AI (AI Copilot Chips) -->
+        <div id="ai-copilot-bar" class="ai-copilot-bar">
+          <button type="button" class="copilot-toggle-btn" onclick="toggleCopilotMenu()">✨ AI-Помощник</button>
+          <div id="copilot-chips-row" class="copilot-chips-row" style="display: none;">
+            <button type="button" class="copilot-chip" onclick="runCopilotAction('/summary')">📋 Саммари</button>
+            <button type="button" class="copilot-chip" onclick="runCopilotAction('/idea ')">💡 Идея</button>
+            <button type="button" class="copilot-chip" onclick="runCopilotAction('/code ')">💻 Код</button>
+            <button type="button" class="copilot-chip" onclick="runCopilotAction('/quiz ')">🎯 Викторина</button>
+            <button type="button" class="copilot-chip" onclick="runCopilotAction('/translate ru ')">🌐 Перевод</button>
+            <button type="button" class="copilot-chip" onclick="runCopilotAction('/brainstorm ')">🧠 Штурм</button>
+          </div>
         </div>
 
         <!-- Форма ввода сообщения -->
@@ -261,7 +298,7 @@
             <span>📎</span>
           </button>
 
-          <button type="button" id="btn-voice-record" class="btn-icon" onclick="toggleVoiceRecording()" title="Записать голосовое сообщение">
+          <button type="button" id="btn-voice-record" class="btn-icon" onclick="toggleVoiceRecording()" title="Записать голосовое сообщение с визуализатором">
             <span>🎤</span>
           </button>
 
@@ -271,7 +308,7 @@
 
           <!-- Пикер эмодзи -->
           <div class="emoji-picker-container">
-            <button type="button" class="btn-icon" onclick="toggleEmojiPicker()" title="Эмодзи">
+            <button type="button" class="btn-icon" onclick="toggleEmojiPicker()" title="Выбрать эмодзи">
               <span>😊</span>
             </button>
             <div id="emoji-picker" class="emoji-picker" style="display: none;">
@@ -285,9 +322,9 @@
                 <span onclick="insertEmoji('💯')">💯</span><span onclick="insertEmoji('😎')">😎</span>
                 <span onclick="insertEmoji('🤔')">🤔</span><span onclick="insertEmoji('💡')">💡</span>
                 <span onclick="insertEmoji('☕')">☕</span><span onclick="insertEmoji('💻')">💻</span>
-                <span onclick="insertEmoji('🎯')">🎯</span><span onclick="insertEmoji('🔥')">🔥</span>
-                <span onclick="insertEmoji('🥳')">🥳</span><span onclick="insertEmoji('🦊')">🦊</span>
-                <span onclick="insertEmoji('🐼')">🐼</span><span onclick="insertEmoji('🦁')">🦁</span>
+                <span onclick="insertEmoji('🎯')">🎯</span><span onclick="insertEmoji('🥳')">🥳</span>
+                <span onclick="insertEmoji('🦊')">🦊</span><span onclick="insertEmoji('🐼')">🐼</span>
+                <span onclick="insertEmoji('🦁')">🦁</span><span onclick="insertEmoji('👑')">👑</span>
               </div>
             </div>
           </div>
@@ -332,6 +369,49 @@
         </div>
       </div>
     </aside>
+  </div>
+
+  <!-- ==================== КАСТОМНОЕ КОНТЕКСТНОЕ МЕНЮ (ПРАВЫЙ КЛИК) ==================== -->
+  <div id="msg-context-menu" class="msg-context-menu" style="display: none;">
+    <button onclick="ctxReply()"><span class="ctx-icon">↩️</span> Ответить</button>
+    <button onclick="ctxPin()"><span class="ctx-icon">📌</span> Закрепить сообщение</button>
+    <button onclick="ctxCopy()"><span class="ctx-icon">📋</span> Копировать текст</button>
+    <button onclick="ctxFavorite()"><span class="ctx-icon">⭐</span> В Избранное</button>
+    <button id="ctx-btn-edit" onclick="ctxEdit()"><span class="ctx-icon">✏️</span> Редактировать</button>
+    <button id="ctx-btn-delete" class="ctx-danger" onclick="ctxDelete()"><span class="ctx-icon">🗑️</span> Удалить</button>
+  </div>
+
+  <!-- ==================== МОДАЛЬНОЕ ОКНО: ВЫБОР ОБОЕВ ЧАТА ==================== -->
+  <div id="modal-wallpaper" class="modal-overlay" style="display: none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Анимированные обои чата</h3>
+        <button class="btn-clear" onclick="closeWallpaperModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
+          Выберите фон для текущего чата. Обои синхронизируются в реальном времени!
+        </p>
+        <div class="wallpapers-grid">
+          <div class="wallpaper-card wp-card-aurora" onclick="selectChatWallpaper('aurora')">
+            <span>🌌</span>
+            <strong>Космическая орбита (Aurora)</strong>
+          </div>
+          <div class="wallpaper-card wp-card-pattern" onclick="selectChatWallpaper('pattern')">
+            <span>🎨</span>
+            <strong>Telegram Паттерн</strong>
+          </div>
+          <div class="wallpaper-card wp-card-matrix" onclick="selectChatWallpaper('matrix')">
+            <span>⚡</span>
+            <strong>Неоновая матрица</strong>
+          </div>
+          <div class="wallpaper-card wp-card-slate" onclick="selectChatWallpaper('slate')">
+            <span>🌑</span>
+            <strong>Минимализм (Matte Slate)</strong>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- ==================== МОДАЛЬНОЕ ОКНО: НОВЫЙ ЧАТ / ГРУППА ==================== -->
@@ -404,17 +484,20 @@
     </div>
   </div>
 
-  <!-- ==================== МОДАЛЬНОЕ ОКНО: РЕДАКТИРОВАНИЕ ПРОФИЛЯ ==================== -->
+  <!-- ==================== МОДАЛЬНОЕ ОКНО: РЕДАКТИРОВАНИЕ ПРОФИЛЯ И АУРЫ ==================== -->
   <div id="modal-edit-profile" class="modal-overlay" style="display: none;">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>Редактирование профиля</h3>
+        <h3>Редактирование профиля и рамки аватара</h3>
         <button class="btn-clear" onclick="closeEditProfileModal()">✕</button>
       </div>
       <div class="modal-body">
         <form onsubmit="handleEditProfileSubmit(event)">
           <div class="profile-avatar-editor">
-            <span id="edit-profile-current-av" class="large-avatar">🦊</span>
+            <div class="avatar-wrapper">
+              <span id="edit-profile-current-av" class="large-avatar">🦊</span>
+              <div id="edit-profile-aura-preview" class="avatar-aura"></div>
+            </div>
             <div class="avatar-edit-options">
               <input type="file" id="avatar-upload-input" accept="image/*" style="display: none;" onchange="handleAvatarFileSelect(event)" />
               <button type="button" class="btn-secondary" onclick="document.getElementById('avatar-upload-input').click()">
@@ -431,9 +514,20 @@
                 <span onclick="setProfileAvatarEmoji('🐧')">🐧</span>
                 <span onclick="setProfileAvatarEmoji('🐵')">🐵</span>
                 <span onclick="setProfileAvatarEmoji('🐺')">🐺</span>
-                <span onclick="setProfileAvatarEmoji('🦉')">🦉</span>
+                <span onclick="setProfileAvatarEmoji('👑')">👑</span>
                 <span onclick="setProfileAvatarEmoji('🐲')">🐲</span>
               </div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Неоновая рамка / Аура аватара (Новый наворот ✨)</label>
+            <div class="aura-picker-row">
+              <button type="button" class="aura-btn" data-frame="none" onclick="selectProfileFrame('none')">⭕ Нет</button>
+              <button type="button" class="aura-btn" data-frame="neon" onclick="selectProfileFrame('neon')">✨ Неон</button>
+              <button type="button" class="aura-btn" data-frame="fire" onclick="selectProfileFrame('fire')">🔥 Огонь</button>
+              <button type="button" class="aura-btn" data-frame="gold" onclick="selectProfileFrame('gold')">👑 Корона</button>
+              <button type="button" class="aura-btn" data-frame="space" onclick="selectProfileFrame('space')">🛰️ Орбита</button>
             </div>
           </div>
 

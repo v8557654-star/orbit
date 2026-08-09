@@ -46,6 +46,7 @@ function publicUser(u) {
   return {
     id: u.id, username: u.username, display_name: u.display_name,
     avatar: u.avatar, bio: u.bio, status: u.status, last_seen: u.last_seen,
+    frame: u.frame || 'none',
   };
 }
 
@@ -128,11 +129,12 @@ app.get('/api/me', auth, (req, res) => {
 });
 
 app.patch('/api/me', auth, (req, res) => {
-  const { display_name, bio, avatar } = req.body || {};
+  const { display_name, bio, avatar, frame } = req.body || {};
   const patch = {};
   if (display_name !== undefined) patch.display_name = display_name;
   if (bio !== undefined) patch.bio = bio;
   if (avatar !== undefined) patch.avatar = avatar;
+  if (frame !== undefined) patch.frame = frame;
   const u = db.users.update(req.user.id, patch);
   res.json({ user: publicUser(u) });
 });
@@ -289,6 +291,24 @@ app.post('/api/chats/:id/favorite', auth, (req, res) => {
     }
   });
   res.json({ ok: true, message_id: newMsg.id });
+});
+
+app.post('/api/chats/:id/pin_message', auth, (req, res) => {
+  const chatId = +req.params.id;
+  if (!db.members.get(chatId, req.user.id)) return res.status(403).json({ error: 'not a member' });
+  const { message_id } = req.body || {};
+  db.chats.update(chatId, { pinned_message_id: message_id || null });
+  broadcastToChat(chatId, { type: 'pin_msg', chat_id: chatId, message_id: message_id || null });
+  res.json({ ok: true, pinned_message_id: message_id || null });
+});
+
+app.patch('/api/chats/:id/wallpaper', auth, (req, res) => {
+  const chatId = +req.params.id;
+  if (!db.members.get(chatId, req.user.id)) return res.status(403).json({ error: 'not a member' });
+  const { wallpaper } = req.body || {};
+  db.chats.update(chatId, { wallpaper: wallpaper || 'aurora' });
+  broadcastToChat(chatId, { type: 'wallpaper', chat_id: chatId, wallpaper: wallpaper || 'aurora' });
+  res.json({ ok: true, wallpaper: wallpaper || 'aurora' });
 });
 
 app.delete('/api/chats/:id/messages/:msgId', auth, (req, res) => {
